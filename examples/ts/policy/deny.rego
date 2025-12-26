@@ -1,7 +1,8 @@
 package main
+import rego.v1
 
-deny[msg] {
-  input.kind == "Pod"
-  not input.metadata.labels.app
-  msg = "Pods must provide an app label"
+deny contains msg if {
+	input.kind == "Pod"
+	not input.metadata.labels.app
+	msg = "Pods must provide an app label"
 }

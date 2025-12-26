@@ -1,6 +1,9 @@
+version: 1
+
 before:
   hooks:
-    - go mod download
+  - go mod download
+
 builds:
 - main: ./main.go
   env:
@@ -12,19 +15,24 @@ builds:
   goarch:
   - amd64
   - arm64
+  - ppc64le
+  - s390x
   ldflags:
   - "-s"
   - "-w"
-  - "-X github.com/open-policy-agent/conftest/internal/commands.version={{.Version}}"
-  - "-X github.com/open-policy-agent/conftest/internal/commands.commit={{.ShortCommit}}"
-  - "-X github.com/open-policy-agent/conftest/internal/commands.date={{.Date}}"
+  - "-X github.com/open-policy-agent/conftest/internal/version.Version={{.Version}}"
+
 archives:
-- replacements:
-    darwin: Darwin
-    linux: Linux
-    windows: Windows
-    386: i386
-    amd64: x86_64
+- name_template: >-
+    {{ .ProjectName }}_
+    {{- .Version }}_
+    {{- if eq .Os "linux" }}Linux
+    {{- else if eq .Os "windows" }}Windows
+    {{- else if eq .Os "darwin" }}Darwin
+    {{- else }}{{ .Os }}{{ end }}_
+    {{- if eq .Arch "386" }}i386
+    {{- else if eq .Arch "amd64" }}x86_64
+    {{- else }}{{ .Arch }}{{ end }}
   format: tar.gz
   format_overrides:
   - goos: windows
@@ -33,31 +41,34 @@ archives:
       - LICENSE
       - README.md
       - plugin/*.sh
+
 checksum:
   name_template: 'checksums.txt'
-snapshot:
-  name_template: "{{ .Tag }}-next"
+
 changelog:
+  use: github
+  groups:
+  - title: New Features
+    regexp: '^.*?feat(ure)?(\([[:word:]]+\))??!?:.+$'
+    order: 0
+  - title: Bug Fixes
+    regexp: '^.*?(bug|fix)(\([[:word:]]+\))??!?:.+$'
+    order: 1
+  - title: OPA Changes
+    regexp: '(?i)bump (opa|github.com/open-policy-agent/opa)'
+    order: 5
+  - title: Other Changes
+    order: 999
   sort: asc
   filters:
     exclude:
-    - '^docs:'
-    - '^test:'
-brews:
-- tap:
-    owner: instrumenta
-    name: homebrew-instrumenta
-  folder: Formula
-  description: "Test your configuration using Open Policy Agent"
-  homepage: "https://github.com/open-policy-agent/conftest"
-  test: |
-    system "#{bin}/conftest --version"
-scoop:
-  bucket:
-    owner: instrumenta
-    name: scoop-instrumenta
-  description: "Test your configuration using Open Policy Agent"
-  homepage: "https://github.com/open-policy-agent/conftest"
+    - '^.*?docs(\([[:word:]]+\))??!?:.+$'
+    - '^.*?test(\([[:word:]]+\))??!?:.+$'
+    - '^.*?misc(\([[:word:]]+\))??!?:.+$'
+    - '^.*?typo(\([[:word:]]+\))??!?:.+$'
+    - '(?i) typo( |\.|\r?\n)'
+
+# Publishes the deb and rpm files to the GitHub releases page.
 nfpms:
   - bindir: /usr/bin
     description: "Test your configuration using Open Policy Agent"

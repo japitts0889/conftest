@@ -9,14 +9,14 @@ import (
 func TestTAP(t *testing.T) {
 	tests := []struct {
 		name     string
-		input    []CheckResult
+		input    CheckResults
 		expected []string
 	}{
 		{
 			name: "no warnings or errors",
-			input: []CheckResult{
+			input: CheckResults{
 				{
-					FileName: "examples/kubernetes/service.yaml",
+					FileName:  "examples/kubernetes/service.yaml",
 					Namespace: "namespace",
 				},
 			},
@@ -24,12 +24,12 @@ func TestTAP(t *testing.T) {
 		},
 		{
 			name: "records failure and warnings",
-			input: []CheckResult{
+			input: CheckResults{
 				{
-					FileName: "examples/kubernetes/service.yaml",
+					FileName:  "examples/kubernetes/service.yaml",
 					Namespace: "namespace",
-					Warnings: []Result{{Message: "first warning"}},
-					Failures: []Result{{Message: "first failure"}},
+					Warnings:  []Result{{Message: "first warning"}},
+					Failures:  []Result{{Message: "first failure"}},
 				},
 			},
 			expected: []string{
@@ -41,27 +41,30 @@ func TestTAP(t *testing.T) {
 			},
 		},
 		{
-			name: "mixed failure and warnings",
-			input: []CheckResult{
+			name: "mixed failure, warnings and skipped",
+			input: CheckResults{
 				{
-					FileName: "examples/kubernetes/service.yaml",
+					FileName:  "examples/kubernetes/service.yaml",
 					Namespace: "namespace",
-					Failures: []Result{{Message: "first failure"}},
+					Failures:  []Result{{Message: "first failure"}},
+					Skipped:   []Result{{Message: "first skipped"}},
 				},
 			},
 			expected: []string{
-				"1..1",
+				"1..2",
 				"not ok 1 - examples/kubernetes/service.yaml - namespace - first failure",
+				"# skip",
+				"ok 2 - examples/kubernetes/service.yaml - namespace - first skipped",
 				"",
 			},
 		},
 		{
 			name: "handles stdin input",
-			input: []CheckResult{
+			input: CheckResults{
 				{
-					FileName: "-",
+					FileName:  "-",
 					Namespace: "namespace",
-					Failures: []Result{{Message: "first failure"}},
+					Failures:  []Result{{Message: "first failure"}},
 				},
 			},
 			expected: []string{

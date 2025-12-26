@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+
+	"github.com/open-policy-agent/opa/v1/tester"
 )
 
 // JSON represents an Outputter that outputs
@@ -13,7 +15,7 @@ type JSON struct {
 	Writer io.Writer
 }
 
-// NewJSON creates a new JSON with the given writer. 
+// NewJSON creates a new JSON with the given writer.
 func NewJSON(w io.Writer) *JSON {
 	jsonOutput := JSON{
 		Writer: w,
@@ -23,7 +25,7 @@ func NewJSON(w io.Writer) *JSON {
 }
 
 // Output outputs the results.
-func (j *JSON) Output(results []CheckResult) error {
+func (j *JSON) Output(results CheckResults) error {
 	for r := range results {
 		if results[r].FileName == "-" {
 			results[r].FileName = ""
@@ -44,4 +46,8 @@ func (j *JSON) Output(results []CheckResult) error {
 
 	fmt.Fprintln(j.Writer, out.String())
 	return nil
+}
+
+func (j *JSON) Report(_ []*tester.Result, _ string) error {
+	return fmt.Errorf("report is not supported in JSON output")
 }

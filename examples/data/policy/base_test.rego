@@ -1,5 +1,15 @@
 package main
+import rego.v1
 
-test_services_not_denied {
-  deny["Cannot expose one of the following ports on a LoadBalancer [22]"] with input as {"kind": "Service", "metadata": { "name": "sample" }, "spec": { "type": "LoadBalancer", "ports": [{ "port":  22 }]}}
+test_service_denied if {
+	service := {
+		"kind": "Service",
+		"metadata": {"name": "sample"},
+		"spec": {
+			"type": "LoadBalancer",
+			"ports": [{"port": 22}],
+		},
+	}
+
+	deny["Cannot expose port 22 on LoadBalancer. Denied ports: [22, 21]"] with input as service
 }

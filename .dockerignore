@@ -1,7 +1,8 @@
-.circle
-dist
-README.md
-CODE_OF_CONDUCT.md
+.git
+.github
+
 docs
 conftest*
-Makefile
+
+README.md
+CODE_OF_CONDUCT.md

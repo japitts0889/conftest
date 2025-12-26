@@ -1,9 +1,11 @@
 package output
 
 import (
+	"fmt"
 	"io"
 
 	"github.com/olekukonko/tablewriter"
+	"github.com/open-policy-agent/opa/v1/tester"
 )
 
 // Table represents an Outputter that outputs
@@ -22,32 +24,42 @@ func NewTable(w io.Writer) *Table {
 }
 
 // Output outputs the results.
-func (t *Table) Output(checkResults []CheckResult) error {
-	table := tablewriter.NewWriter(t.Writer)
-	table.SetHeader([]string{"result", "file", "namespace", "message"})
+func (t *Table) Output(checkResults CheckResults) error {
+	table := tablewriter.NewTable(t.Writer)
+	table.Header("result", "file", "namespace", "message")
 
+	var tableData [][]string
 	for _, checkResult := range checkResults {
 		for r := 0; r < checkResult.Successes; r++ {
-			table.Append([]string{"success", checkResult.FileName, checkResult.Namespace, "SUCCESS"})
+			tableData = append(tableData, []string{"success", checkResult.FileName, checkResult.Namespace, "SUCCESS"})
 		}
 
-
 		for _, result := range checkResult.Exceptions {
-			table.Append([]string{"exception", checkResult.FileName, checkResult.Namespace, result.Message})
+			tableData = append(tableData, []string{"exception", checkResult.FileName, checkResult.Namespace, result.Message})
 		}
 
 		for _, result := range checkResult.Warnings {
-			table.Append([]string{"warning", checkResult.FileName, checkResult.Namespace, result.Message})
+			tableData = append(tableData, []string{"warning", checkResult.FileName, checkResult.Namespace, result.Message})
+		}
+
+		for _, result := range checkResult.Skipped {
+			tableData = append(tableData, []string{"skipped", checkResult.FileName, checkResult.Namespace, result.Message})
 		}
 
 		for _, result := range checkResult.Failures {
-			table.Append([]string{"failure", checkResult.FileName, checkResult.Namespace, result.Message})
+			tableData = append(tableData, []string{"failure", checkResult.FileName, checkResult.Namespace, result.Message})
 		}
 	}
-
-	if table.NumLines() > 0 {
-		table.Render()
+	if len(tableData) == 0 {
+		return nil
 	}
 
-	return nil
+	if err := table.Bulk(tableData); err != nil {
+		return err
+	}
+	return table.Render()
+}
+
+func (t *Table) Report(_ []*tester.Result, _ string) error {
+	return fmt.Errorf("report is not supported in table output")
 }

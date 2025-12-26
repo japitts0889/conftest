@@ -9,14 +9,14 @@ import (
 func TestJSON(t *testing.T) {
 	tests := []struct {
 		name     string
-		input    []CheckResult
+		input    CheckResults
 		expected []string
 	}{
 		{
 			name: "No warnings or errors",
-			input: []CheckResult{
+			input: CheckResults{
 				{
-					FileName: "examples/kubernetes/service.yaml",
+					FileName:  "examples/kubernetes/service.yaml",
 					Namespace: "namespace",
 				},
 			},
@@ -33,11 +33,11 @@ func TestJSON(t *testing.T) {
 		},
 		{
 			name: "A single failure",
-			input: []CheckResult{
+			input: CheckResults{
 				{
-					FileName: "examples/kubernetes/service.yaml",
+					FileName:  "examples/kubernetes/service.yaml",
 					Namespace: "namespace",
-					Failures: []Result{{Message: "first failure"}},
+					Failures:  []Result{{Message: "first failure"}},
 				},
 			},
 			expected: []string{
@@ -57,13 +57,14 @@ func TestJSON(t *testing.T) {
 			},
 		},
 		{
-			name: "A warning and a failure",
-			input: []CheckResult{
+			name: "A warning, a failure and a skipped test",
+			input: CheckResults{
 				{
-					FileName: "examples/kubernetes/service.yaml",
+					FileName:  "examples/kubernetes/service.yaml",
 					Namespace: "namespace",
-					Warnings: []Result{{Message: "first warning"}},
-					Failures: []Result{{Message: "first failure"}},
+					Warnings:  []Result{{Message: "first warning"}},
+					Failures:  []Result{{Message: "first failure"}},
+					Skipped:   []Result{{Message: "first skipped"}},
 				},
 			},
 			expected: []string{
@@ -72,6 +73,11 @@ func TestJSON(t *testing.T) {
 				`		"filename": "examples/kubernetes/service.yaml",`,
 				`		"namespace": "namespace",`,
 				`		"successes": 0,`,
+				`		"skipped": [`,
+				`			{`,
+				`				"msg": "first skipped"`,
+				`			}`,
+				`		],`,
 				`		"warnings": [`,
 				`			{`,
 				`				"msg": "first warning"`,
@@ -89,11 +95,11 @@ func TestJSON(t *testing.T) {
 		},
 		{
 			name: "Renames standard input file name to empty string",
-			input: []CheckResult{
+			input: CheckResults{
 				{
-					FileName: "-",
+					FileName:  "-",
 					Namespace: "namespace",
-					Failures: []Result{{Message: "first failure"}},
+					Failures:  []Result{{Message: "first failure"}},
 				},
 			},
 			expected: []string{
@@ -114,7 +120,7 @@ func TestJSON(t *testing.T) {
 		},
 		{
 			name: "Multiple files",
-			input: []CheckResult{
+			input: CheckResults{
 				{FileName: "examples/kubernetes/service.yaml", Namespace: "namespace"},
 				{FileName: "examples/kubernetes/deployment.yaml", Namespace: "namespace"},
 			},

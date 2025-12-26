@@ -47,6 +47,13 @@
   [[ "$output" =~ "Containers must not run as root" ]]
 }
 
+@test "Fail due to picking up settings from config-file flag" {
+  DIR="examples/configfile"
+  run ./conftest -c $DIR/conftest.toml test -p $DIR/test $DIR/deployment.yaml
+  [ "$status" -eq 1 ]
+  [[ "$output" =~ "Containers must not run as root" ]]
+}
+
 @test "Has version flag" {
   run ./conftest --version
   [ "$status" -eq 0 ]
@@ -78,7 +85,7 @@
 }
 
 @test "Verify command has trace flag" {
-    run ./conftest verify --policy ./examples/kubernetes/policy --trace
+  run ./conftest verify --policy ./examples/kubernetes/policy --trace
   [ "$status" -eq 0 ]
   [[ "$output" =~ "data.kubernetes.is_service" ]]
 }
@@ -86,6 +93,70 @@
 @test "Fail when verifying with no policies path" {
   run ./conftest verify -p internal/
   [ "$status" -eq 1 ]
+}
+
+@test "Verify command has report flag - no failures" {
+    run ./conftest verify --policy ./examples/report/policy --policy ./examples/report/success --report fails
+    [ "$status" -eq 0 ]
+    [[ "$output" =~ "data.main.test_no_missing_label: PASS" ]]
+    [[ "$output" =~ "PASS: 1/1" ]]
+}
+
+@test "Verify command has report flag - success with print output" {
+    run ./conftest verify --policy ./examples/report/policy_print --policy ./examples/report/success --report fails
+    [ "$status" -eq 0 ]
+    [[ "$output" =~ "data.main.test_no_missing_label: PASS" ]]
+    [[ "$output" =~ "sample" ]]
+    [[ "$output" =~ "PASS: 1/1" ]]
+}
+
+@test "Verify command does not support report flag with table output" {
+    run ./conftest verify --policy ./examples/report/policy -o table --report fails
+    [[ "$output" =~ "Error: report flag is supported with stdout only" ]]
+}
+
+@test "Verify command does not support report flag with tap output" {
+    run ./conftest verify --policy ./examples/report/policy -o tap --report fails
+    [[ "$output" =~ "Error: report flag is supported with stdout only" ]]
+}
+
+@test "Verify command does not support report flag with junit output" {
+    run ./conftest verify --policy ./examples/report/policy -o junit --report fails
+    [[ "$output" =~ "Error: report flag is supported with stdout only" ]]
+}
+
+@test "Verify command does not support report flag with json output" {
+    run ./conftest verify --policy ./examples/report/policy -o json --report fails
+    [[ "$output" =~ "Error: report flag is supported with stdout only" ]]
+}
+
+@test "Verify command has report flag - failure with report fails" {
+    run ./conftest verify --policy ./examples/report/policy --policy ./examples/report/fail --report fails
+    [ "$status" -eq 1 ]
+    [[ "$output" =~ "FAILURES" ]]
+    [[ "$output" =~ "data.main.test_missing_required_label_fail: FAIL" ]]
+    [[ "$output" =~ "SUMMARY" ]]
+    [[ "$output" =~ "FAIL: 1/1" ]]
+}
+
+@test "Verify command has report flag - failure with report notes" {
+    run ./conftest verify --policy ./examples/report/policy --policy ./examples/report/fail --report notes
+    [ "$status" -eq 1 ]
+    [[ "$output" =~ "FAILURES" ]]
+    [[ "$output" =~ "data.main.test_missing_required_label_fail: FAIL" ]]
+    [[ "$output" =~ "Note \"just testing notes flag\"" ]]
+    [[ "$output" =~ "SUMMARY" ]]
+    [[ "$output" =~ "FAIL: 1/1" ]]
+}
+
+@test "Verify command has report flag - failure with report full" {
+    run ./conftest verify --policy ./examples/report/policy --policy ./examples/report/fail --report full
+    [ "$status" -eq 1 ]
+    [[ "$output" =~ "FAILURES" ]]
+    [[ "$output" =~ "data.main.test_missing_required_label_fail: FAIL" ]]
+    [[ "$output" =~ "Note \"just testing notes flag\"" ]]
+    [[ "$output" =~ "SUMMARY" ]]
+    [[ "$output" =~ "FAIL: 1/1" ]]
 }
 
 @test "Has help flag" {
@@ -97,6 +168,12 @@
   run ./conftest test -p examples/hcl1/policy/base.rego examples/hcl1/gke-show.json
   [ "$status" -eq 1 ]
   [[ "$output" =~ "Terraform plan will change prohibited resources in the following namespaces: google_iam, google_container" ]]
+}
+
+@test "Supports print() output" {
+  run ./conftest test -p examples/report/policy_print/labels.rego examples/kubernetes/deployment.yaml --no-color
+  [ "$status" -eq 1 ]
+  [[ "${lines[0]}" == "PRNT   examples/report/policy_print/labels.rego:14: hello-kubernetes" ]]
 }
 
 @test "Can parse hcl1 files" {
@@ -138,26 +215,22 @@
   [[ "$output" =~ "Concat array should be less than 3" ]]
 }
 
-@test "Can parse multi-type files" {
-  run ./conftest test -p examples/multitype/policy examples/multitype/deployment.yaml examples/multitype/grafana.ini
-  [ "$status" -eq  1 ]
-  [[ "$output" =~ "Port should be" ]]
+@test "Can parse .dockerignore files" {
+  run ./conftest test -p examples/ignore/dockerignore/policy examples/ignore/dockerignore/.dockerignore
+  [ "$status" -eq 1 ]
+  [[ "$output" =~ ".git directories should be ignored" ]]
 }
 
-@test "Can parse nested files with name overlap (first)" {
-  run ./conftest test -p examples/nested/policy --namespace group1 examples/nested/data.json
+@test "Can parse .gitignore files" {
+  run ./conftest test -p examples/ignore/gitignore/policy examples/ignore/gitignore/.gitignore
   [ "$status" -eq 1 ]
-}
-
-@test "Can parse nested files with name overlap (second)" {
-  run ./conftest test -p examples/nested/policy --namespace group2 examples/nested/data.json
-  [ "$status" -eq 1 ]
+  [[ "$output" =~ "id_rsa files should be ignored" ]]
 }
 
 @test "Can parse cue files" {
   run ./conftest test -p examples/cue/policy examples/cue/deployment.cue
   [ "$status" -eq 1 ]
-  [[ "$output" =~ "The image port should be 8080 in deployment.cue. you got : 8081" ]]
+  [[ "$output" =~ "The image port should be 8080 in deployment.cue. you have : 8081" ]]
 }
 
 @test "Can parse ini files" {
@@ -169,7 +242,12 @@
 @test "Can parse hcl files" {
   run ./conftest test -p examples/hcl2/policy examples/hcl2/terraform.tf
   [ "$status" -eq 1 ]
-  [[ "$output" =~ "ALB \`my-alb-listener\` is using HTTP rather than HTTP" ]]
+  [[ "$output" =~ "ALB \`my-alb-listener\` is using HTTP rather than HTTPS" ]]
+}
+
+@test "Can parse properties files" {
+  run ./conftest test -p examples/properties/policy/ examples/properties/sample.properties
+  [ "$status" -eq 0 ]
 }
 
 @test "Can parse stdin with parser flag" {
@@ -184,6 +262,11 @@
   [ "$status" -eq 1 ]
 }
 
+@test "Can verify unit tests using parse_config() and parse_config_file builtins()" {
+  run ./conftest verify -p examples/hcl2/policy examples/hcl2
+  [ "$status" -eq 0 ]
+}
+
 @test "Can combine configs and reference by file" {
   run ./conftest test -p examples/hcl1/policy/gke_combine.rego examples/hcl1/gke.tf --combine --parser hcl1 --all-namespaces
   [ "$status" -eq 0 ]
@@ -193,6 +276,15 @@
   run ./conftest test -p examples/docker/policy examples/docker/Dockerfile
   [ "$status" -eq 1 ]
   [[ "$output" =~ "unallowed image found [\"openjdk:8-jdk-alpine\"]" ]]
+}
+
+@test "Can parse newly introduced keywords for docker" {
+  run bash -c "cat <<EOF | ./conftest parse --parser dockerfile -
+# syntax=docker/dockerfile:1.4
+FROM alpine
+COPY --link /foo /bar
+EOF"
+  [ "$status" -eq 0 ]
 }
 
 @test "Can disable color" {
@@ -217,6 +309,21 @@
   run ./conftest parse examples/docker/Dockerfile
   [ "$status" -eq 0 ]
   [[ "$output" =~ "\"Cmd\": \"from\"" ]]
+}
+
+@test "Can parse single file with 'conftest parse'" {
+  run bash -c "./conftest parse examples/kubernetes/deployment.yaml | jq '.kind'"
+  [ "$status" -eq 0 ]
+  [[ "$output" = "\"Deployment\"" ]]
+}
+
+@test "Can parse multiple files with 'conftest parse'" {
+  run bash -c "./conftest parse examples/kubernetes/deployment.yaml examples/kubernetes/deployment+service.yaml | jq 'keys'"
+  [ "$status" -eq 0 ]
+  count="${#lines[@]}"
+  [ "$count" -eq 4 ]
+  [[ "$output" =~ "\"examples/kubernetes/deployment+service.yaml\"" ]]
+  [[ "$output" =~ "\"examples/kubernetes/deployment.yaml\"" ]]
 }
 
 @test "Can output tap format in test command" {
@@ -252,7 +359,7 @@
 @test "Can load data along with rego policies" {
   run ./conftest test -p examples/data/policy -d examples/data/exclusions examples/data/service.yaml
   [ "$status" -eq 1 ]
-  [[ "$output" =~ "Cannot expose one of the following ports" ]]
+  [[ "$output" =~ "Cannot expose port" ]]
 }
 
 @test "Can load data in unit tests" {
@@ -268,6 +375,18 @@
   [[ "$output" =~ "No images tagged latest" ]]
 }
 
+@test "Can validate a docker-compose file that does not conform to the policy" {
+  run ./conftest test -p examples/compose/policy examples/compose/docker-compose.yml --no-color
+  [ "$status" -eq 1 ]
+  [[ "$output" =~ "2 tests, 0 passed, 0 warnings, 2 failures, 0 exceptions" ]]
+}
+
+@test "Can validate a docker-compose file that conforms to the policy" {
+  run ./conftest test -p examples/compose/policy examples/compose/docker-compose-valid.yml --no-color
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ "2 tests, 2 passed, 0 warnings, 0 failures, 0 exceptions" ]]
+}
+
 @test "The number of tests run is accurate" {
   run ./conftest test -p examples/kubernetes/policy examples/kubernetes/service.yaml --no-color
   [ "$status" -eq 0 ]
@@ -280,46 +399,131 @@
   [ "${lines[2]}" = "2 tests, 0 passed, 0 warnings, 1 failure, 1 exception" ]
 }
 
-@test "Can have multiple namespace flags" {
-  run ./conftest test -p examples/nested/policy --namespace group1 --namespace group2 examples/nested/data.json
-
+@test "Exceptions output" {
+  run ./conftest test -p examples/exceptions/policy examples/exceptions/deployments.yaml --no-color
   [ "$status" -eq 1 ]
-  [[ "$output" =~ "2 tests, 0 passed, 0 warnings, 2 failures" ]]
+  [[ "${lines[1]}" =~ "EXCP - examples/exceptions/deployments.yaml - main - data.main.exception[_][_] == \"run_as_root\"" ]]
 }
 
-@test "Can have multiple policy flags" {
-  run ./conftest test --policy examples/multidir/org --policy examples/multidir/team examples/multidir/data.json
-
+@test "Suppress exceptions output" {
+  run ./conftest test -p examples/exceptions/policy examples/exceptions/deployments.yaml --no-color --suppress-exceptions
   [ "$status" -eq 1 ]
-  [[ "$output" =~ "2 tests, 0 passed, 0 warnings, 2 failures" ]]
+  [ "${lines[1]}" = "2 tests, 0 passed, 0 warnings, 1 failure, 1 exception" ]
 }
 
 @test "Can combine yaml files" {
-  run ./conftest test -p examples/combine/policy examples/combine/team.yaml examples/combine/user1.yaml examples/combine/user2.yaml --combine 
+  run ./conftest test -p examples/combine/policy examples/combine/team.yaml examples/combine/user1.yaml examples/combine/user2.yaml --combine
 
   [ "$status" -eq 1 ]
   [[ "$output" =~ "2 tests, 1 passed, 0 warnings, 1 failure" ]]
 }
 
 @test "Combining multi-document yaml file has same result" {
-  run ./conftest test -p examples/combine/policy examples/combine/team.yaml examples/combine/users.yaml --combine 
+  run ./conftest test -p examples/combine/policy examples/combine/team.yaml examples/combine/users.yaml --combine
 
   [ "$status" -eq 1 ]
   [[ "$output" =~ "2 tests, 1 passed, 0 warnings, 1 failure" ]]
 }
 
-@test "Can install plugin from directory" {
-  run ./conftest plugin install contrib/plugins/kubectl
-  [ "$status" -eq 0 ]
+@test "Can parse SPDX file" {
+  run ./conftest parse --parser spdx examples/spdx/sbom.spdx
 
-  run ./conftest kubectl
   [ "$status" -eq 0 ]
 }
 
-@test "Can install plugin from URL" {
-  run ./conftest plugin install github.com/open-policy-agent/conftest/contrib/plugins/kubectl
-  [ "$status" -eq 0 ]
+@test "Can validate SPDX file" {
+  run ./conftest test -p examples/spdx/policy examples/spdx/sbom.spdx
 
-  run ./conftest kubectl
   [ "$status" -eq 0 ]
+  [[ "$output" =~ "1 test, 1 passed, 0 warnings, 0 failures, 0 exceptions" ]]
+}
+
+@test "Can test cyclonedx against policy" {
+  run ./conftest test --policy ./examples/cyclonedx/policy/ ./examples/cyclonedx/cyclonedx.json --parser cyclonedx
+  [ "$status" -eq 0 ]
+}
+
+@test "Can parse cyclonedx JSON file" {
+  run ./conftest parse --parser cyclonedx ./examples/cyclonedx/cyclonedx.json
+  [ "$status" -eq 0 ]
+}
+
+@test "Can parse cyclonedx XML file" {
+  run ./conftest parse --parser cyclonedx ./examples/cyclonedx/cyclonedx.xml
+  [ "$status" -eq 0 ]
+}
+
+@test "Can parse .env files" {
+  run ./conftest test -p examples/dotenv/policy/ examples/dotenv/sample.env
+  [ "$status" -eq 0 ]
+}
+
+@test "Should fail if strict is set and there are unused variables in the policy" {
+  run ./conftest test -p examples/strict-rules/policy/ examples/kubernetes/deployment.yaml --strict
+  [ "$status" -eq 1 ]
+  [[ "$output" =~ "rego_compile_error: assigned var b unused" ]]
+  [[ "$output" =~ "rego_compile_error: assigned var x unused" ]]
+  [[ "$output" =~ "rego_compile_error: assigned var c unused" ]]
+  [[ "$output" =~ "rego_compile_error: unused argument y" ]]
+}
+
+@test "Should fail when verifying if strict is set and there are unused variables in the policy" {
+  run ./conftest verify -p examples/strict-rules/policy/ examples/kubernetes/deployment.yaml --strict
+  [ "$status" -eq 1 ]
+  [[ "$output" =~ "rego_compile_error: assigned var b unused" ]]
+  [[ "$output" =~ "rego_compile_error: assigned var x unused" ]]
+  [[ "$output" =~ "rego_compile_error: assigned var c unused" ]]
+  [[ "$output" =~ "rego_compile_error: unused argument y" ]]
+}
+
+@test "Should fail if an opa function is not defined given capabilities file" {
+  run ./conftest test examples/kubernetes/deployment.yaml -p examples/kubernetes/policy/ -p examples/capabilities/malicious.rego --capabilities examples/capabilities/capabilities.json
+  [ "$status" -eq 1 ]
+  [[ "$output" =~ "undefined function opa.runtime" ]]
+  [[ "$output" =~ "undefined function http.send" ]]
+}
+
+@test "Can verify rego tests that uses parse_combined_config_files" {
+  run ./conftest verify --policy ./examples/kubernetes/combine
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ "2 tests, 2 passed" ]]
+}
+
+@test "Should not show any output with quiet flag and all tests succeeds" {
+  run ./conftest test -p examples/kubernetes/policy/deny.rego examples/kubernetes/deployment.yaml --quiet
+  [ "$status" -eq 0 ]
+  [[ "$output" = "" ]]
+}
+
+@test "Should show output because of failure" {
+  run ./conftest test -p examples/kubernetes/policy/ examples/kubernetes/deployment.yaml  --all-namespaces --quiet
+  [ "$status" -eq 1 ]
+  [[ "$output" =~ "5 tests, 1 passed, 0 warnings, 4 failures, 0 exceptions" ]]
+}
+
+@test "Should fail evaluation if a builtin function returns error" {
+  run ./conftest test --show-builtin-errors -p examples/builtin-errors/invalid-dns.rego examples/kubernetes/deployment.yaml
+  [ "$status" -eq 1 ]
+  [[ "$output" =~ "built-in error" ]]
+}
+
+@test "TextProto policy returns expected results" {
+  run ./conftest test --proto-file-dirs=examples/textproto/protos -p examples/textproto/policy examples/textproto/
+  [ "$status" -eq 1 ]
+  [[ "$output" =~ "2 tests, 1 passed, 0 warnings, 1 failure, 0 exceptions" ]]
+}
+
+@test "TextProto policy fails when the proto messages could not be resolved" {
+  run ./conftest test -p examples/textproto/policy examples/textproto/
+  [ "$status" -eq 1 ]
+  [[ "$output" =~ "look up message type" ]]
+}
+
+@test "Can parse files from a symlinked directory" {
+  TMPDIR="$(mktemp -d -u)"
+  ln -s $(pwd)/examples/hcl2 ${TMPDIR}
+  run ./conftest test -p examples/hcl2/policy ${TMPDIR}
+  rm -rf ${TMPDIR}
+  [ "$status" -eq 1 ]
+  [[ "$output" =~ "10 tests, 3 passed, 0 warnings, 7 failures, 0 exceptions" ]]
 }

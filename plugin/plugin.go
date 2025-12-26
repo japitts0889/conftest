@@ -3,7 +3,6 @@ package plugin
 import (
 	"context"
 	"fmt"
-	"io/ioutil"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,7 +10,12 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/ghodss/yaml"
+	"sigs.k8s.io/yaml"
+)
+
+const (
+	cacheDir       = ".conftest"
+	cacheDirectory = xdgPath(cacheDir)
 )
 
 // Plugin represents a plugin.
@@ -47,7 +51,7 @@ func FindAll() ([]*Plugin, error) {
 		return []*Plugin{}, nil
 	}
 
-	files, err := ioutil.ReadDir(CacheDirectory())
+	files, err := os.ReadDir(CacheDirectory())
 	if err != nil {
 		return nil, fmt.Errorf("read plugin cache: %w", err)
 	}
@@ -68,7 +72,6 @@ func FindAll() ([]*Plugin, error) {
 		}
 
 		plugins = append(plugins, foundPlugin)
-
 	}
 
 	return plugins, nil
@@ -84,7 +87,7 @@ func (p *Plugin) Exec(ctx context.Context, args []string) error {
 	// Plugin configurations reference the CONFTEST_PLUGIN_DIR
 	// environment to be able to call the plugin.
 	os.Setenv("CONFTEST_PLUGIN_DIR", p.Directory())
-	expandedCommand := os.ExpandEnv(string(p.Command))
+	expandedCommand := os.ExpandEnv(p.Command)
 
 	var command string
 	var arguments []string
@@ -139,14 +142,13 @@ func (p *Plugin) Directory() string {
 // CacheDirectory returns the full path to the
 // cache directory where all of the plugins are stored.
 func CacheDirectory() string {
-	const cacheDir = ".conftest/plugins"
-
-	homeDir, _ := os.UserHomeDir()
-
-	directory := filepath.Join(homeDir, cacheDir)
-	directory = filepath.ToSlash(directory)
-
-	return directory
+	// Use pre-existing cache directory if it exists, otherwise
+	// pick the preferred directory based on XDG environment vars.
+	dir, err := cacheDirectory.Find("plugins")
+	if err != nil {
+		return dir
+	}
+	return cacheDirectory.Preferred("plugins")
 }
 
 // FromDirectory returns a plugin from a specific directory.
@@ -157,7 +159,7 @@ func FromDirectory(directory string) (*Plugin, error) {
 	const configurationFileName = "plugin.yaml"
 
 	configPath := filepath.Join(directory, configurationFileName)
-	data, err := ioutil.ReadFile(configPath)
+	data, err := os.ReadFile(configPath)
 	if err != nil {
 		return nil, fmt.Errorf("read config: %w", err)
 	}

@@ -9,12 +9,12 @@ import (
 func TestTable(t *testing.T) {
 	tests := []struct {
 		name     string
-		input    []CheckResult
+		input    CheckResults
 		expected []string
 	}{
 		{
 			name: "No warnings or errors",
-			input: []CheckResult{
+			input: CheckResults{
 				{
 					FileName: "examples/kubernetes/service.yaml",
 				},
@@ -22,22 +22,24 @@ func TestTable(t *testing.T) {
 			expected: []string{},
 		},
 		{
-			name: "A warning and a failure",
-			input: []CheckResult{
+			name: "A warning, a failure, a skipped",
+			input: CheckResults{
 				{
-					FileName: "examples/kubernetes/service.yaml",
+					FileName:  "examples/kubernetes/service.yaml",
 					Namespace: "namespace",
-					Warnings: []Result{{Message: "first warning"}},
-					Failures: []Result{{Message: "first failure"}},
+					Warnings:  []Result{{Message: "first warning"}},
+					Failures:  []Result{{Message: "first failure"}},
+					Skipped:   []Result{{Message: "first skipped"}},
 				},
 			},
 			expected: []string{
-				`+---------+----------------------------------+-----------+---------------+`,
-				`| RESULT  |               FILE               | NAMESPACE |    MESSAGE    |`,
-				`+---------+----------------------------------+-----------+---------------+`,
-				`| warning | examples/kubernetes/service.yaml | namespace | first warning |`,
-				`| failure | examples/kubernetes/service.yaml | namespace | first failure |`,
-				`+---------+----------------------------------+-----------+---------------+`,
+				`┌─────────┬──────────────────────────────────┬───────────┬───────────────┐`,
+				`│ RESULT  │               FILE               │ NAMESPACE │    MESSAGE    │`,
+				`├─────────┼──────────────────────────────────┼───────────┼───────────────┤`,
+				`│ warning │ examples/kubernetes/service.yaml │ namespace │ first warning │`,
+				`│ skipped │ examples/kubernetes/service.yaml │ namespace │ first skipped │`,
+				`│ failure │ examples/kubernetes/service.yaml │ namespace │ first failure │`,
+				`└─────────┴──────────────────────────────────┴───────────┴───────────────┘`,
 				``,
 			},
 		},
